@@ -1,0 +1,31 @@
+# OPCIONAL. Evita (sin garantía) que el plan gratuito de Supabase pause el proyecto
+# por inactividad, consultando la API cada 3 días.
+#
+# Para activarlo:
+#   1) Copia este archivo a .github/workflows/mantener-activo.yml
+#   2) En GitHub: Settings > Secrets and variables > Actions > New repository secret
+#        SUPABASE_URL = la Project URL (https://xxxx.supabase.co)
+#        SUPABASE_KEY = la clave PÚBLICA (publishable / anon). Nunca la secret.
+#
+# Limitaciones: GitHub puede desactivar las tareas programadas de un repositorio
+# público que lleve 60 días sin actividad, y esto no está garantizado por Supabase.
+# La forma fiable de evitar la pausa es el plan Pro.
+name: Mantener activo Supabase
+
+on:
+  schedule:
+    - cron: '17 9 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consultar la API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          curl --fail --silent --show-error \
+            "$SUPABASE_URL/rest/v1/carreras?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY" > /dev/null
