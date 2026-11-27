@@ -13,7 +13,7 @@
 
   const { h, AuthManager, runtime } = window.UniKino;
   const {
-    prettyText, ValidationError, icon, Toast, confirmDialog,
+    prettyText, ValidationError, icon, Toast, confirmDialog, copyText,
     CareerCatalog, Teacher, TeacherRepository
   } = window.UniKinoCommon;
 
@@ -23,23 +23,6 @@
 
   /** Reemplaza el contenido de un elemento ignorando valores vacíos y aplanando listas. */
   const mount = (target, ...nodes) => target.replaceChildren(...nodes.flat().filter(Boolean));
-
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) { /* se intenta el método alterno */ }
-    const area = h('textarea', { 'aria-hidden': 'true', style: 'position:fixed;top:0;opacity:0' });
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    area.remove();
-    return ok;
-  }
-
-  const MAX_PHOTO_CHARS = 140000; // las reglas de Firestore aceptan hasta 150,000
 
   /** Recorta al formato 4:5 y reduce la foto para que quepa en el almacenamiento. */
   async function imageFileToDataUrl(file, width = 360, height = 450) {

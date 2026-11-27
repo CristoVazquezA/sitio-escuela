@@ -11,8 +11,12 @@
    Interfaz:
      backend.kind                  'supabase' | 'local'
      backend.auth                  onChange(cb), signIn(usuario, clave), signOut()
-     backend.careers / .teachers   list() -> [json] | null, save(json), remove(id)
-     backend.files                 putPdf(id, file), removePdfs(ids), getPdfUrl(id, version)
+     backend.careers / .teachers / .students / .calendars / .images / .directory
+                                   list() -> [json] | null, save(json), remove(id)
+                                   (students también: removeByCareer(careerId))
+     backend.files                 putPdf(id, file), removePdfs(ids),
+                                   getPdfUrl(id, version, downloadName),
+                                   putImage(id, blob), removeImage(id), getImageUrl(id, version)
    `list()` devuelve null solo en modo local la primera vez (para cargar datos de ejemplo).
    ========================================================================== */
 (function () {
@@ -79,6 +83,12 @@
     }
   }
 
+  class LocalStudents extends LocalCollection {
+    async removeByCareer(careerId) {
+      this._write((this._read() || []).filter((i) => i.careerId !== careerId));
+    }
+  }
+
   /** Archivos PDF en IndexedDB (no caben en localStorage). */
   class LocalFiles {
     static DB_NAME = 'unikino-cartas';
@@ -121,7 +131,21 @@
       await this._run('readwrite', (s) => { ids.forEach((id) => s.delete(id)); });
     }
 
-    async getPdfUrl(id, version) { // eslint-disable-line no-unused-vars
+    async putImage(id, blob) {
+      await this._run('readwrite', (s) => s.put({ id: `img:${id}`, blob, filename: `${id}.jpg` }));
+    }
+
+    async removeImage(id) {
+      await this._run('readwrite', (s) => { s.delete(`img:${id}`); });
+    }
+
+    async getImageUrl(id) {
+      const record = await this._run('readonly', (s) => s.get(`img:${id}`));
+      if (!record) throw new Error('No se encontró la imagen.');
+      return URL.createObjectURL(record.blob);
+    }
+
+    async getPdfUrl(id) { // la versión y el nombre de descarga no hacen falta con archivos locales
       const record = await this._run('readonly', (s) => s.get(id));
       if (!record) throw new Error('No se encontró el archivo de esta carta descriptiva.');
       const url = URL.createObjectURL(new Blob([record.blob], { type: 'application/pdf' }));
@@ -136,6 +160,10 @@
       this.auth = new LocalAuthProvider();
       this.careers = new LocalCollection('unikino.carreras.v1');
       this.teachers = new LocalCollection('unikino.maestros.v2');
+      this.students = new LocalStudents('unikino.alumnos.v1');
+      this.calendars = new LocalCollection('unikino.calendarios.v1');
+      this.images = new LocalCollection('unikino.imagenes.v1');
+      this.directory = new LocalCollection('unikino.directorio.v1');
       this.files = new LocalFiles();
     }
   }
@@ -153,7 +181,9 @@
       return new Error('Tu sesión expiró. Cierra sesión y vuelve a entrar como administrador.');
     }
     if (code === '42501' || status === 401 || status === 403 || /row-level security|permission denied|not authorized|unauthorized/i.test(text)) {
-      return new Error('No tienes permiso para esta acción. Cierra sesión y vuelve a entrar como administrador.');
+      const denied = new Error('No tienes permiso para esta acción. Cierra sesión y vuelve a entrar como administrador.');
+      denied.permission = true; // las pantallas pueden distinguir "sin permiso" de otros errores
+      return denied;
     }
     if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
       return new Error('No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.');
@@ -162,7 +192,8 @@
     if (status === 413 || /payload too large|maximum allowed size|exceeded the maximum/i.test(text)) {
       return new Error('El archivo es demasiado grande para el servidor.');
     }
-    if (code === '23505') return new Error('Ya existe un registro con esos datos.');
+    if (code === '23505') return new Error('Ya existe un registro con esos datos (por ejemplo, una matrícula repetida).');
+    if (code === '23503') return new Error('La carrera de este registro ya no existe. Recarga la página.');
     if (code === '23514' || code === '22001') return new Error('Algún dato no cumple las reglas del servidor (por ejemplo, es demasiado largo).');
     return new Error(text || 'Ocurrió un error inesperado.');
   }
@@ -241,6 +272,19 @@
     }
   }
 
+  /** Lee todas las filas de una tabla, de 1000 en 1 (el servidor devuelve como máximo 1000 por consulta). */
+  async function fetchAll(client, table, orderColumn = 'id') {
+    const PAGE = 1000;
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client.from(table).select('*').order(orderColumn).range(from, from + PAGE - 1);
+      if (error) throw explain(error);
+      rows.push(...data);
+      if (data.length < PAGE) break;
+    }
+    return rows;
+  }
+
   /** Tabla de Postgres. `codec` adapta el JSON del modelo a las columnas. */
   class SupabaseTable {
     constructor(client, table, codec) {
@@ -250,9 +294,7 @@
     }
 
     async list() {
-      const { data, error } = await this.client.from(this.table).select('*');
-      if (error) throw explain(error);
-      return data.map((row) => this.codec.decode(row));
+      return (await fetchAll(this.client, this.table)).map((row) => this.codec.decode(row));
     }
 
     async save(json) {
@@ -279,12 +321,60 @@
   };
   const identityCodec = { encode: (x) => x, decode: (x) => x };
 
+  /**
+   * Alumnos. El nombre y la carrera están en la tabla pública "alumnos"; la matrícula está en
+   * "alumnos_matriculas", que el servidor solo deja leer a los administradores. Por eso un visitante
+   * recibe los alumnos con la matrícula vacía y solo un administrador recibe las matrículas.
+   */
+  class SupabaseStudents {
+    constructor(client) {
+      this.client = client;
+      this.table = new SupabaseTable(client, 'alumnos', identityCodec);
+    }
+
+    async list() {
+      const rows = await fetchAll(this.client, 'alumnos');
+      const matriculas = new Map();
+      if (AuthManager.isAdmin) {
+        for (const m of await fetchAll(this.client, 'alumnos_matriculas', 'student_id')) matriculas.set(m.student_id, m.matricula);
+      }
+      return rows.map((r) => ({ id: r.id, name: r.name, careerId: r.career_id, matricula: matriculas.get(r.id) || '' }));
+    }
+
+    /** Guarda alumno y matrícula en una sola operación del servidor (si algo falla, no se guarda nada). */
+    async save(json) {
+      const { error } = await this.client.rpc('guardar_alumno', {
+        p_id: json.id, p_name: json.name, p_matricula: json.matricula, p_career_id: json.careerId
+      });
+      if (error) throw explain(error);
+    }
+
+    remove(id) { return this.table.remove(id); } // la matrícula se borra en cascada
+
+    async removeByCareer(careerId) {
+      const { error } = await this.client.from('alumnos').delete().eq('career_id', careerId);
+      if (error) throw explain(error);
+    }
+  }
+
+  const calendarCodec = {
+    encode: (c) => ({ id: c.id, title: c.title, pdf: c.pdf, created_at: c.createdAt }),
+    decode: (r) => ({ id: r.id, title: r.title, pdf: r.pdf, createdAt: Number(r.created_at) || 0 })
+  };
+
+  const directoryCodec = {
+    encode: (d) => ({ id: d.id, title: d.title, position: d.order, people: d.people }),
+    decode: (r) => ({ id: r.id, title: r.title, order: r.position, people: r.people })
+  };
+
   class SupabaseFiles {
     static BUCKET = 'cartas';
+    static IMAGE_BUCKET = 'imagenes';
 
     constructor(client) {
       this.client = client;
       this.bucket = client.storage.from(SupabaseFiles.BUCKET);
+      this.imageBucket = client.storage.from(SupabaseFiles.IMAGE_BUCKET);
     }
 
     /** Nombre de archivo seguro: Storage no admite caracteres como ":" en la ruta. La conversión no se repite para ids distintos. */
@@ -292,9 +382,30 @@
       return id.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`) + '.pdf';
     }
 
+    _imageKey(id) { return this._key(id).replace(/\.pdf$/, '.jpg'); }
+
     async putPdf(id, file) {
-      const { error } = await this.bucket.upload(this._key(id), file, { contentType: 'application/pdf', upsert: true });
+      // La librería usa el tipo que traiga el propio archivo (y puede venir vacío); se fuerza application/pdf.
+      const pdf = file.slice(0, file.size, 'application/pdf');
+      const { error } = await this.bucket.upload(this._key(id), pdf, { contentType: 'application/pdf', upsert: true });
       if (error) throw explain(error);
+    }
+
+    async putImage(id, blob) {
+      const jpeg = blob.slice(0, blob.size, 'image/jpeg');
+      const { error } = await this.imageBucket.upload(this._imageKey(id), jpeg, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw explain(error);
+    }
+
+    async removeImage(id) {
+      const { error } = await this.imageBucket.remove([this._imageKey(id)]);
+      if (error) throw explain(error);
+    }
+
+    /** Las imágenes están en un bucket público; `version` evita que el navegador muestre una versión vieja. */
+    async getImageUrl(id, version) {
+      const { data } = this.imageBucket.getPublicUrl(this._imageKey(id));
+      return version ? `${data.publicUrl}?v=${encodeURIComponent(version)}` : data.publicUrl;
     }
 
     async removePdfs(ids) {
@@ -303,10 +414,14 @@
       if (error) throw explain(error);
     }
 
-    /** Los PDF están en un bucket público: el enlace funciona sin iniciar sesión. */
-    async getPdfUrl(id, version) {
-      const { data } = this.bucket.getPublicUrl(this._key(id));
-      const url = version ? `${data.publicUrl}?v=${encodeURIComponent(version)}` : data.publicUrl;
+    /**
+     * Los PDF están en un bucket público: el enlace funciona sin iniciar sesión.
+     * Con `downloadName`, el servidor lo entrega como descarga con ese nombre de archivo.
+     */
+    async getPdfUrl(id, version, downloadName) {
+      const { data } = this.bucket.getPublicUrl(this._key(id), downloadName ? { download: downloadName } : undefined);
+      const separator = data.publicUrl.includes('?') ? '&' : '?';
+      const url = version ? `${data.publicUrl}${separator}v=${encodeURIComponent(version)}` : data.publicUrl;
       let response;
       try {
         response = await fetch(url, { method: 'HEAD' });
@@ -340,6 +455,10 @@
       this.auth = new SupabaseAuthProvider(client);
       this.careers = new SupabaseTable(client, 'carreras', careerCodec);
       this.teachers = new SupabaseTable(client, 'maestros', identityCodec);
+      this.students = new SupabaseStudents(client);
+      this.calendars = new SupabaseTable(client, 'calendarios', calendarCodec);
+      this.images = new SupabaseTable(client, 'imagenes', identityCodec);
+      this.directory = new SupabaseTable(client, 'directorio', directoryCodec);
       this.files = new SupabaseFiles(client);
     }
   }

@@ -17,6 +17,6 @@
    La seguridad la dan las políticas de la base de datos (supabase/schema.sql).
    ========================================================================== */
 window.SUPABASE_CONFIG = {
-  url: 'https://oujmscxwckdbfvlfqlzk.supabase.co',
-  anonKey: 'sb_publishable_-Td_vvy04aTNt2RRctDAPg__4Nm6FgI'
+  url: 'https://TU_PROYECTO.supabase.co',
+  anonKey: 'TU_CLAVE_PUBLICA'
 };

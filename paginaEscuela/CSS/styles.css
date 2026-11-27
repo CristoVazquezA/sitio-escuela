@@ -186,3 +186,85 @@ input,button,label,a{-webkit-tap-highlight-color:transparent}
 .loading{color:var(--muted);font-size:1rem}
 .demo-note{position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:40;max-width:calc(100vw - 20px);padding:6px 12px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--muted);font-size:.75rem}
 .empty .btn-solid{margin-top:12px}
+
+/* ==========================================================================
+   Sección Alumnos: lista con nombre y matrícula
+   ========================================================================== */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.s-searchbar{width:100%;max-width:880px;margin:0 auto 14px}
+.s-search{width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--fg);font:inherit}
+.s-list-wrap{width:100%;max-width:880px;margin:0 auto}
+.s-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;text-align:left}
+.s-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--card);border:1px solid var(--border);border-radius:12px}
+.s-info{display:flex;align-items:baseline;justify-content:space-between;gap:6px 18px;flex-wrap:wrap;flex:1;min-width:0}
+.s-name{font-weight:600;overflow-wrap:anywhere}
+.s-mat{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);font-size:.92rem;letter-spacing:.02em}
+.s-mat-label{font-family:inherit;font-size:.78rem;letter-spacing:0}
+.s-row .row-tools{flex:none}
+@media (max-width:560px){.s-info{flex-direction:column;align-items:flex-start}}
+
+/* ==========================================================================
+   Sección Calendarios: lista de PDF para descargar
+   ========================================================================== */
+.cal-list{list-style:none;width:100%;max-width:880px;margin:0 auto;padding:0;display:grid;gap:10px;text-align:left}
+.cal-row{display:flex;align-items:center;gap:16px;padding:16px 18px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.cal-icon{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:10px;background:var(--chip);color:var(--accent)}
+.cal-info{flex:1;min-width:0}
+.cal-title{margin:0 0 2px;font-size:1.05rem;line-height:1.25;overflow-wrap:anywhere}
+.cal-meta{margin:0;color:var(--muted);font-size:.85rem}
+.cal-actions{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.cal-actions .row-tools{margin-left:4px}
+@media (max-width:640px){
+  .cal-row{flex-wrap:wrap}
+  .cal-info{flex-basis:calc(100% - 70px)}
+  .cal-actions{width:100%;justify-content:flex-start}
+}
+
+/* ==========================================================================
+   Sección Aulas: imagen del lugar
+   ========================================================================== */
+.aula-stage{width:100%;max-width:1000px;margin:0 auto}
+.aula-figure{margin:0}
+.aula-figure a{display:block;cursor:zoom-in}
+.aula-img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--border);background:var(--chip)}
+.aula-caption{margin-top:10px;color:var(--muted);font-size:.95rem;text-align:center}
+.aula-open{margin:10px 0 0;text-align:center;font-size:.9rem}
+.page-bar.end{gap:10px}
+.page-bar.end{justify-content:flex-end;flex-wrap:wrap}
+
+/* ==========================================================================
+   Sección Directorio: secciones con tarjetas de personas
+   ========================================================================== */
+.field textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;resize:vertical}
+.check-row{display:flex;align-items:center;gap:8px;margin:-4px 0 14px;font-size:.9rem;cursor:pointer}
+.check-row input{width:18px;height:18px;accent-color:var(--accent)}
+.dir-section{width:100%;max-width:1000px;margin:0 auto 34px;text-align:left}
+.dir-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:8px;border-bottom:2px solid var(--accent)}
+.dir-head h2{margin:0;border:0;padding:0}
+.dir-head .row-tools{flex-wrap:wrap}
+.dir-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.dir-card{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:14px;text-align:center}
+.dir-photo{width:132px;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:var(--chip)}
+.dir-info{width:100%;min-width:0}
+.dir-name{margin:0 0 4px;font-size:1.02rem;line-height:1.25;overflow-wrap:anywhere}
+.dir-role{margin:0 0 6px;color:var(--muted);font-size:.9rem}
+.dir-notes{margin:0 0 8px;color:var(--muted);font-size:.88rem;white-space:pre-line}
+.dir-line{display:flex;align-items:center;justify-content:center;gap:8px;margin:6px 0 0;font-size:.9rem;min-width:0}
+.dir-line a{overflow-wrap:anywhere;color:var(--accent)}
+.dir-line .ico{color:var(--muted)}
+.dir-tools{justify-content:center;margin-top:12px}
+.dir-tools .mini-btn,.dir-head .mini-btn{width:30px;height:30px}
+.mini-btn:disabled{opacity:.35;cursor:default}
+.mini-btn:disabled:hover{background:transparent;color:var(--muted)}
+/* Una sola persona en la sección (por ejemplo, la coordinación): tarjeta horizontal */
+.dir-grid.single{grid-template-columns:minmax(0,640px)}
+.dir-grid.single .dir-card{flex-direction:row;align-items:center;gap:20px;text-align:left}
+.dir-grid.single .dir-photo{flex:none;width:150px}
+.dir-grid.single .dir-line,.dir-grid.single .dir-tools{justify-content:flex-start}
+@media (max-width:560px){
+  .dir-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .dir-photo{width:110px}
+  .dir-grid.single{grid-template-columns:1fr}
+  .dir-grid.single .dir-card{flex-direction:column;text-align:center}
+  .dir-grid.single .dir-line,.dir-grid.single .dir-tools{justify-content:center}
+}
