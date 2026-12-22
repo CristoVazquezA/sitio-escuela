@@ -11,8 +11,8 @@
 
   const { h, AuthManager, runtime } = window.UniKino;
   const {
-    prettyText, ValidationError, icon, Toast, confirmDialog, FormField, openForm, plural,
-    Career, CareerCatalog, CartaService, TeacherRepository, StudentRepository
+    prettyText, ValidationError, icon, Toast, confirmDialog, FormField,
+    Career, CareerCatalog, CartaService, TeacherRepository
   } = window.UniKinoCommon;
 
   /* ======================================================================
@@ -21,6 +21,8 @@
 
   /** Reemplaza el contenido de un elemento ignorando valores vacíos y aplanando listas. */
   const mount = (target, ...nodes) => target.replaceChildren(...nodes.flat().filter(Boolean));
+
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function formatSize(bytes) {
     return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -35,6 +37,46 @@
       lines.push(`${plural(removed.length, 'maestro se eliminará', 'maestros se eliminarán')} porque no le quedaría ninguna materia: ${removed.map((t) => t.name).join(', ')}.`);
     }
     return lines;
+  }
+
+  /**
+   * Ventana de formulario genérica. `onSubmit` guarda o lanza una excepción;
+   * `showErrors` pinta los errores de validación en sus campos.
+   */
+  function openForm({ title, submitText, body, onSubmit, showErrors, focus }) {
+    const summary = h('p', { class: 'form-error', role: 'alert', hidden: true });
+    const dialog = h('dialog', { class: 'dlg dlg-sm', 'aria-labelledby': 'form-title' });
+    const submit = h('button', { type: 'submit', class: 'btn-solid', text: submitText });
+    const form = h('form', { novalidate: true },
+      h('div', { class: 'dlg-body' }, h('h3', { id: 'form-title', text: title }), summary, ...body),
+      h('div', { class: 'dlg-foot' },
+        h('button', { type: 'button', class: 'btn-ghost', text: 'Cancelar', onclick: () => dialog.close() }),
+        submit
+      )
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      summary.hidden = true;
+      submit.disabled = true;
+      submit.textContent = 'Guardando…';
+      try {
+        await onSubmit();
+        dialog.close();
+      } catch (err) {
+        summary.textContent = err.message;
+        summary.hidden = false;
+        if (err instanceof ValidationError) showErrors(err.errors);
+      } finally {
+        submit.disabled = false;
+        submit.textContent = submitText;
+      }
+    });
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.showModal();
+    focus?.focus();
+    return dialog;
   }
 
   /* ======================================================================
@@ -137,12 +179,11 @@
 
   /** carreras/index.html: lista de carreras. */
   class CarrerasIndexPage {
-    constructor(root, { catalog, teachers, cartas, backend }) {
+    constructor(root, { catalog, teachers, cartas }) {
       this.root = root;
       this.catalog = catalog;
       this.teachers = teachers;
       this.cartas = cartas;
-      this.backend = backend;
       this.modal = new CareerFormModal(catalog);
     }
 
@@ -208,20 +249,11 @@
     }
 
     async remove(career) {
-      let students;
-      try {
-        students = await StudentRepository.load(this.catalog, this.backend);
-      } catch (err) {
-        Toast.show(err.message);
-        return;
-      }
       const ids = career.subjects.map((s) => s.id);
       const pdfs = career.subjects.filter((s) => s.hasPdf).length;
-      const enrolled = students.countByCareer(career.id);
       const details = [
         `${plural(ids.length, 'materia', 'materias')} del plan de estudios.`,
         ...(pdfs ? [`${plural(pdfs, 'carta descriptiva', 'cartas descriptivas')} (PDF).`] : []),
-        ...(enrolled ? [`${plural(enrolled, 'alumno registrado', 'alumnos registrados')} en esta carrera.`] : []),
         ...describeImpact(this.teachers.impact({ careerId: career.id }))
       ];
       const ok = await confirmDialog({
@@ -234,7 +266,6 @@
       try {
         await this.catalog.removeCareer(career.id);
         await this.teachers.reconcile();
-        await students.reconcile();
         await this.cartas.discard(ids);
         Toast.show('Carrera eliminada');
         this.render();
@@ -475,7 +506,7 @@
     const teachers = await TeacherRepository.load(catalog, backend);
     const cartas = new CartaService(catalog, backend);
     const Page = pages[document.body.dataset.page];
-    if (Page) new Page(root, { catalog, teachers, cartas, backend }).init();
+    if (Page) new Page(root, { catalog, teachers, cartas }).init();
   })().catch((err) => {
     root.replaceChildren(
       h('h1', { text: 'No se pudo cargar' }),

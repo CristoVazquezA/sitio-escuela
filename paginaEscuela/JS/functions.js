@@ -139,10 +139,10 @@
   /* ---------- Acceso de administrador (solo por teclado) ---------- */
 
   class AdminAccess {
-    /** Combinación de teclas: Ctrl + Alt + A */
-    static matchesCombo(e) {
-      return e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyA';
-    }
+    /** Combinación de teclas: Ctrl + I */
+static matchesCombo(e) {
+  return e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyI';
+}
 
     static init() {
       document.addEventListener('keydown', (e) => {
